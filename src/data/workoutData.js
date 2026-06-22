@@ -28,7 +28,7 @@ export const workoutData = {
             { name: "DB Bicep Curl", meta: "3 × 12" },
             { name: "Hammer Curls", meta: "3 × 12" },
             { name: "Farmer Carry", meta: "3 rounds", timer: 40 },
-            { name: "Dead Hang", meta: "3 rounds", timer: 20 },
+            { name: "DB Zottman Curl", meta: "3 × 12" },
             { name: "Finisher — Jump Rope", meta: "4 rounds", timer: 45 }
           ]
         },
@@ -98,10 +98,10 @@ export const workoutData = {
           exercises: [
             { name: "Bent-Over Row", meta: "4 × 10" },
             { name: "Single-Arm Row", meta: "4 × 10 each" },
-            { name: "Incline DB Curl", meta: "3 × 10" },
+            { name: "Incline DB Curl (Low Incline on Decline Bench)", meta: "3 × 10" },
             { name: "Hammer Curl", meta: "3 × 12" },
             { name: "Farmer Carry", meta: "3 rounds", timer: 45 },
-            { name: "Dead Hang", meta: "3 rounds", timer: 25 },
+            { name: "DB Zottman Curl", meta: "3 × 12" },
             { name: "Finisher — Jump Rope", meta: "5 rounds", timer: 60 }
           ]
         },
@@ -174,10 +174,10 @@ export const workoutData = {
           exercises: [
             { name: "Bent-Over Row", meta: "4 × 8" },
             { name: "Single-Arm Row", meta: "4 × 8 each" },
-            { name: "Incline DB Curl", meta: "4 × 10" },
+            { name: "Incline DB Curl (Low Incline on Decline Bench)", meta: "4 × 10" },
             { name: "Concentration Curl", meta: "3 × 12" },
             { name: "Farmer Carry", meta: "4 rounds", timer: 60 },
-            { name: "Dead Hang", meta: "3 rounds", timer: 30 },
+            { name: "DB Zottman Curl", meta: "4 × 12" },
             { name: "Finisher — Jump Rope", meta: "6 rounds", timer: 60 }
           ]
         },
