@@ -100,7 +100,7 @@ body {
 
 /* Main Content */
 .main-content {
-  padding: 20px;
+  padding: 16px 12px;
   flex: 1;
   padding-bottom: 100px; /* space for sticky timer */
 }
@@ -110,7 +110,7 @@ body {
   margin-bottom: 24px;
 }
 .session-title {
-  font-size: 28px;
+  font-size: 26px;
   font-weight: 800;
   color: var(--accent);
 }
@@ -118,7 +118,7 @@ body {
 /* Rest Day */
 .rest-day-card {
   text-align: center;
-  padding: 40px 20px;
+  padding: 32px 16px;
   background: var(--bg-card);
   border-radius: 16px;
   border: 1px dashed var(--border-subtle);
@@ -131,57 +131,57 @@ body {
 .exercise-list {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 16px;
 }
 .exercise-card {
   background: var(--bg-card);
   border: 1px solid var(--border-subtle);
   border-radius: 16px;
-  padding: 16px;
+  padding: 16px 12px;
 }
 .ex-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 16px;
+  margin-bottom: 12px;
 }
-.ex-name { font-size: 16px; font-weight: 700; }
-.ex-sets-count { font-size: 12px; color: var(--accent); font-weight: 600; background: var(--accent-bg); padding: 4px 8px; border-radius: 4px; }
+.ex-name { font-size: 15px; font-weight: 700; }
+.ex-sets-count { font-size: 11px; color: var(--accent); font-weight: 600; background: var(--accent-bg); padding: 4px 6px; border-radius: 4px; }
 
 /* Logged Sets */
 .logged-sets {
-  margin-bottom: 16px;
-  padding-bottom: 16px;
+  margin-bottom: 12px;
+  padding-bottom: 12px;
   border-bottom: 1px solid var(--border-subtle);
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
 }
 .logged-set-row {
   display: flex;
   align-items: center;
-  font-size: 13px;
+  font-size: 12px;
   color: var(--text-secondary);
 }
-.set-num { font-weight: 700; color: var(--text-primary); width: 30px; }
+.set-num { font-weight: 700; color: var(--text-primary); width: 26px; }
 
 /* Stack Inputs */
 .stack-inputs {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
   margin-bottom: 16px;
 }
 .stage-row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
 }
 .stage-label {
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 700;
   color: var(--text-muted);
-  width: 16px;
+  width: 14px;
   text-align: center;
 }
 input {
@@ -189,14 +189,14 @@ input {
   background: rgba(0, 0, 0, 0.3);
   border: 1px solid var(--border-subtle);
   color: var(--text-primary);
-  padding: 10px 12px;
-  border-radius: 8px;
-  font-size: 14px;
+  padding: 8px 6px;
+  border-radius: 6px;
+  font-size: 13px;
   outline: none;
   min-width: 0;
 }
 input:focus { border-color: var(--border-focus); }
-input::placeholder { color: var(--text-muted); }
+input::placeholder { color: var(--text-muted); font-size: 12px; }
 
 /* Add Set Button */
 .add-set-btn {
