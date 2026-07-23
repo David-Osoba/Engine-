@@ -1,500 +1,300 @@
-import React, { useState, useEffect } from 'react';
-import { Flame, X } from 'lucide-react';
+import React, { useState, useEffect, useRef } from 'react';
+import { X, Play, Square, RotateCcw, Activity, Clock, List, Calendar, ChevronRight } from 'lucide-react';
 import { workoutData } from './data/workoutData';
 import {
   loadHistory,
-  toggleExerciseCompletion,
-  calculateStreak,
-  get7DayHistory,
   getLocalDateString,
-  getDateCompletionStatus
+  getDayInSchedule,
+  getSessionType,
+  logSet,
+  getStartDate
 } from './services/storage';
 
 function App() {
-  // Persistence state
   const [history, setHistory] = useState(() => loadHistory());
-  const [selectedDateStr, setSelectedDateStr] = useState(() => getLocalDateString(new Date()));
+  const [view, setView] = useState('today'); // 'today' or 'history'
+  
+  const todayStr = getLocalDateString(new Date());
+  const dayNum = getDayInSchedule(todayStr);
+  const sessionType = getSessionType(todayStr);
+  const isRestDay = sessionType === 'Rest' || sessionType === 'Active Recovery';
 
-  // Active workout views
-  const [activeMonthId, setActiveMonthId] = useState(1);
-  const [activeDayId, setActiveDayId] = useState(1);
+  const exercises = !isRestDay ? workoutData.templates[sessionType] : [];
 
-  // Timer modal state
+  // Local state for draft inputs: { [exerciseName]: { l1, r1, l2, r2, l3, r3 } }
+  const [draftSets, setDraftSets] = useState({});
+
+  // Timer State (Bottom Sticky Bar)
   const [timerState, setTimerState] = useState({
-    isOpen: false,
-    exerciseName: '',
-    duration: 0,
+    isActive: false,
     remaining: 0,
-    isRunning: false
+    duration: 90 // Default 90s rest
   });
 
-  // Automatically switch active month and day based on selected date's history
-  // If the user selects a past date, try to find what month and day they were logging on that date
-  useEffect(() => {
-    const dayLogs = history[selectedDateStr];
-    if (dayLogs && Object.keys(dayLogs).length > 0) {
-      // Find the first key and parse monthId/dayId
-      const firstKey = Object.keys(dayLogs)[0];
-      const parts = firstKey.split('-');
-      if (parts.length >= 2) {
-        setActiveMonthId(Number(parts[0]));
-        setActiveDayId(Number(parts[1]));
-      }
-    }
-  }, [selectedDateStr, history]);
-
-  // Derive current month and day configurations
-  const currentMonth = workoutData.months.find(m => m.id === activeMonthId) || workoutData.months[0];
-  const currentDay = currentMonth.days.find(d => d.id === activeDayId) || currentMonth.days[0];
-  const monthAccent = currentMonth.accentColor;
-
-  // Calculate streak from history
-  const streak = calculateStreak(history);
-
-  // Generate 7-day history strip data
-  const historyStrip = get7DayHistory(history);
-
-  // Fetch completions for the selected date
-  const selectedDayCompletions = history[selectedDateStr] || {};
-
-  // Count completions for the active exercises on the selected date
-  const activeExercises = currentDay.exercises;
-  const completedCount = activeExercises.reduce((count, _, index) => {
-    const key = `${activeMonthId}-${activeDayId}-${index}`;
-    return selectedDayCompletions[key] ? count + 1 : count;
-  }, 0);
-
-  const totalExercises = activeExercises.length;
-  const progressPercentage = totalExercises > 0 ? Math.round((completedCount / totalExercises) * 100) : 0;
-  const isDayComplete = progressPercentage === 100;
-
-  // Checkbox toggle handler
-  const handleToggleExercise = (index) => {
-    const updatedHistory = toggleExerciseCompletion(
-      history,
-      selectedDateStr,
-      activeMonthId,
-      activeDayId,
-      index
-    );
-    setHistory(updatedHistory);
-  };
-
-  // Timer modal trigger
-  const handleOpenTimer = (exerciseName, durationSeconds) => {
-    setTimerState({
-      isOpen: true,
-      exerciseName,
-      duration: durationSeconds,
-      remaining: durationSeconds,
-      isRunning: false
-    });
-  };
-
-  // Timer ticker interval
+  // Handle timer countdown
   useEffect(() => {
     let interval = null;
-    if (timerState.isOpen && timerState.isRunning && timerState.remaining > 0) {
+    if (timerState.isActive && timerState.remaining > 0) {
       interval = setInterval(() => {
         setTimerState(prev => {
           if (prev.remaining <= 1) {
             clearInterval(interval);
-            return { ...prev, remaining: 0, isRunning: false };
+            return { ...prev, remaining: 0, isActive: false };
           }
           return { ...prev, remaining: prev.remaining - 1 };
         });
       }, 1000);
     }
-    return () => {
-      if (interval) clearInterval(interval);
-    };
-  }, [timerState.isOpen, timerState.isRunning, timerState.remaining]);
+    return () => clearInterval(interval);
+  }, [timerState.isActive, timerState.remaining]);
 
-  // Timer Control Handlers
-  const handleTimerPlayPause = () => {
-    if (timerState.remaining === 0) {
-      // Re-run timer if completed
-      setTimerState(prev => ({
-        ...prev,
-        remaining: prev.duration,
-        isRunning: true
-      }));
+  const startRestTimer = (seconds = 90) => {
+    setTimerState({
+      isActive: true,
+      remaining: seconds,
+      duration: seconds
+    });
+  };
+
+  const handleDraftChange = (exName, field, value) => {
+    setDraftSets(prev => ({
+      ...prev,
+      [exName]: {
+        ...(prev[exName] || {}),
+        [field]: value
+      }
+    }));
+  };
+
+  const handleAddSet = (ex) => {
+    const draft = draftSets[ex.name] || {};
+    // Depending on type, log differently
+    let setDetails = {};
+    if (ex.type === 'hold') {
+      setDetails = {
+        h1: draft.h1 || '',
+        h2: draft.h2 || '',
+        h3: draft.h3 || ''
+      };
     } else {
-      setTimerState(prev => ({
-        ...prev,
-        isRunning: !prev.isRunning
-      }));
+      setDetails = {
+        l1: draft.l1 || '', r1: draft.r1 || '',
+        l2: draft.l2 || '', r2: draft.r2 || '',
+        l3: draft.l3 !== undefined ? draft.l3 : 'BW', r3: draft.r3 || ''
+      };
     }
+
+    const newHistory = logSet(history, todayStr, ex.name, setDetails);
+    setHistory(newHistory);
+
+    // Clear draft
+    setDraftSets(prev => {
+      const next = { ...prev };
+      delete next[ex.name];
+      return next;
+    });
+
+    // Start rest timer
+    startRestTimer(timerState.duration);
   };
 
-  const handleTimerReset = () => {
-    setTimerState(prev => ({
-      ...prev,
-      remaining: prev.duration,
-      isRunning: false
-    }));
-  };
-
-  const handleTimerClose = () => {
-    setTimerState(prev => ({
-      ...prev,
-      isOpen: false,
-      isRunning: false
-    }));
-  };
-
-  // Helper: check if a date is today
-  const todayStr = getLocalDateString(new Date());
-  const isViewingToday = selectedDateStr === todayStr;
-
-  // Render SVG Clock Icon matching the spec
-  const renderClockIcon = () => (
-    <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ display: 'inline-block' }}>
-      <circle cx="12" cy="13" r="8" />
-      <polyline points="12 9 12 13 15 15" />
-    </svg>
-  );
-
-  // Render Checkbox Checkmark Icon matching the spec
-  const renderCheckmarkIcon = () => (
-    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="#0A0A0C" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-      <polyline points="20 6 9 17 4 12" />
-    </svg>
-  );
-
-  // Inline styling helper for month accents
-  // Tints calculated based on month's accent color
-  const dynamicStyles = {
-    '--month-accent': monthAccent,
-    '--month-accent-bg-subtle': `${monthAccent}22`, // ~13% opacity
-    '--month-accent-bg-meta': `${monthAccent}44`, // ~27% opacity
-    '--month-accent-bg-timer': `${monthAccent}1a`, // ~10% opacity
-    '--month-accent-border-timer': `${monthAccent}44`, // ~27% opacity
+  const formatTime = (secs) => {
+    const m = Math.floor(secs / 60);
+    const s = secs % 60;
+    return `${m}:${s.toString().padStart(2, '0')}`;
   };
 
   return (
-    <div className="app-container" style={dynamicStyles}>
-      
+    <div className="app-container">
       {/* Sticky Header */}
       <header className="sticky-header">
-        <div className="header-row-1">
+        <div className="header-row">
           <div>
-            <div className="eyebrow" style={{ marginBottom: '2px' }}>RECOMP TRACKER</div>
+            <div className="eyebrow">SST TRACKER</div>
             <h1 className="app-title">Engine Room</h1>
           </div>
-          
-          {/* Streak Flame Badge */}
-          {streak > 0 && (
-            <div className="streak-badge">
-              <span className="streak-flame">
-                <Flame size={16} fill="currentColor" stroke="none" />
-              </span>
-              <span>{streak}d</span>
-            </div>
-          )}
-        </div>
-
-        {/* 7-Day History Strip */}
-        <div className="history-strip">
-          {historyStrip.map((day) => {
-            // Determine the highlight color of the box
-            // If the day has completions, find out which month it belonged to, to color it accordingly
-            let dayMonthAccent = monthAccent;
-            const dayLogs = history[day.dateStr];
-            if (dayLogs && Object.keys(dayLogs).length > 0) {
-              const firstKey = Object.keys(dayLogs)[0];
-              const parts = firstKey.split('-');
-              if (parts.length >= 2) {
-                const loggedMonthId = Number(parts[0]);
-                const foundMonth = workoutData.months.find(m => m.id === loggedMonthId);
-                if (foundMonth) dayMonthAccent = foundMonth.accentColor;
-              }
-            }
-
-            const isBoxSelected = selectedDateStr === day.dateStr;
-
-            return (
-              <button
-                key={day.dateStr}
-                className="history-day"
-                style={{
-                  background: 'none',
-                  border: 'none',
-                  outline: 'none',
-                  cursor: 'pointer',
-                  // Map custom variables for each day cell
-                  '--month-accent': dayMonthAccent,
-                  '--month-accent-bg-subtle': `${dayMonthAccent}33` // ~20% opacity
-                }}
-                onClick={() => setSelectedDateStr(day.dateStr)}
-                title={`View details for ${day.dateStr}`}
-              >
-                <span className="history-day-label">{day.weekday}</span>
-                <span 
-                  className={`history-day-box ${day.status} ${day.isToday ? 'today' : ''}`}
-                  style={isBoxSelected ? { boxShadow: '0 0 0 1.5px #FFFFFF' } : {}}
-                >
-                  {day.dayNum}
-                </span>
-              </button>
-            );
-          })}
+          <div className="view-toggles">
+            <button 
+              className={`toggle-btn ${view === 'today' ? 'active' : ''}`}
+              onClick={() => setView('today')}
+            >
+              Today
+            </button>
+            <button 
+              className={`toggle-btn ${view === 'history' ? 'active' : ''}`}
+              onClick={() => setView('history')}
+            >
+              History
+            </button>
+          </div>
         </div>
       </header>
 
-      {/* Main Content Area */}
+      {/* Main Content */}
       <main className="main-content">
-        
-        {/* Date Context Alert */}
-        {!isViewingToday && (
-          <div style={{
-            backgroundColor: 'rgba(255, 255, 255, 0.03)',
-            border: '1px dashed rgba(255, 255, 255, 0.1)',
-            borderRadius: '10px',
-            padding: '8px 12px',
-            marginBottom: '14px',
-            fontSize: '12px',
-            color: '#aaa',
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center'
-          }}>
-            <span>Viewing logs for <strong>{selectedDateStr}</strong></span>
-            <button 
-              onClick={() => setSelectedDateStr(todayStr)}
-              style={{
-                background: 'none',
-                border: 'none',
-                color: '#fff',
-                fontSize: '11px',
-                fontWeight: 700,
-                textDecoration: 'underline',
-                cursor: 'pointer'
-              }}
-            >
-              Back to Today
-            </button>
-          </div>
-        )}
-
-        {/* Month Tabs */}
-        <div className="month-tabs">
-          {workoutData.months.map(m => (
-            <button
-              key={m.id}
-              className={`month-tab-btn ${activeMonthId === m.id ? 'active' : ''}`}
-              style={{ '--month-accent': m.accentColor }}
-              onClick={() => {
-                setActiveMonthId(m.id);
-                setActiveDayId(1); // Reset to Day 1 when switching months
-              }}
-            >
-              {m.name}
-            </button>
-          ))}
-        </div>
-
-        {/* Day Tabs */}
-        <div className="day-tabs-container">
-          <div className="day-tabs">
-            {currentMonth.days.map(d => (
-              <button
-                key={d.id}
-                className={`day-tab-btn ${activeDayId === d.id ? 'active' : ''}`}
-                onClick={() => setActiveDayId(d.id)}
-              >
-                Day {d.id}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* Day Header Card */}
-        <div className="day-header-card">
-          <div className="day-header-row">
-            <div className="day-header-left">
-              <span className="section-header" style={{ color: 'var(--month-accent)', marginBottom: '3px' }}>
-                DAY {activeDayId}
-              </span>
-              <span className="day-title">{currentDay.name}</span>
+        {view === 'today' && (
+          <div className="today-view">
+            <div className="session-header-card">
+              <div className="eyebrow">Day {dayNum} of 7 • {todayStr}</div>
+              <h2 className="session-title">{sessionType}</h2>
             </div>
-            <div className="day-header-right">
-              <div className="progress-pct">{progressPercentage}%</div>
-              <div className="progress-fraction">{completedCount}/{totalExercises}</div>
-            </div>
-          </div>
-          
-          {/* Progress Bar */}
-          <div className="progress-bar-container">
-            <div 
-              className="progress-bar-fill"
-              style={{ width: `${progressPercentage}%` }}
-            />
-          </div>
-        </div>
 
-        {/* Exercise List */}
-        <div className="exercise-list">
-          {activeExercises.map((exercise, index) => {
-            const exerciseKey = `${activeMonthId}-${activeDayId}-${index}`;
-            const isCompleted = !!selectedDayCompletions[exerciseKey];
-
-            return (
-              <div 
-                key={index} 
-                className={`exercise-card ${isCompleted ? 'completed' : 'resting'}`}
-              >
-                {/* Checkbox */}
-                <button
-                  className={`checkbox-btn ${isCompleted ? 'checked' : ''}`}
-                  onClick={() => handleToggleExercise(index)}
-                  aria-label={isCompleted ? "Mark workout incomplete" : "Mark workout complete"}
-                >
-                  {isCompleted && renderCheckmarkIcon()}
-                </button>
-
-                {/* Info Text Block */}
-                <div className="exercise-info">
-                  <div className="exercise-name">{exercise.name}</div>
-                  <div className="exercise-meta">{exercise.meta}</div>
-                </div>
-
-                {/* Timer Badge (optional) */}
-                {exercise.timer && (
-                  <button
-                    className="timer-badge"
-                    onClick={() => handleOpenTimer(exercise.name, exercise.timer)}
-                  >
-                    {renderClockIcon()}
-                    <span>{exercise.timer}s</span>
-                  </button>
-                )}
+            {isRestDay ? (
+              <div className="rest-day-card">
+                <Activity size={48} className="rest-icon" />
+                <h3>Recovery Day</h3>
+                <p>Take it easy today. Rest or do some light active recovery.</p>
               </div>
-            );
-          })}
-        </div>
+            ) : (
+              <div className="exercise-list">
+                {exercises.map((ex, idx) => {
+                  const draft = draftSets[ex.name] || {};
+                  const loggedSets = history[todayStr]?.[ex.name] || [];
 
-        {/* Completion State Banner */}
-        {isDayComplete && (
-          <div className="completion-banner">
-            <div className="completion-title">Session complete 🔥</div>
-            <div className="completion-subtitle">Logged for today. Come back tomorrow.</div>
-          </div>
-        )}
+                  return (
+                    <div key={idx} className="exercise-card">
+                      <div className="ex-header">
+                        <span className="ex-name">{ex.name}</span>
+                        <span className="ex-sets-count">{loggedSets.length} sets logged</span>
+                      </div>
 
-      </main>
+                      {/* Logged Sets History (for today) */}
+                      {loggedSets.length > 0 && (
+                        <div className="logged-sets">
+                          {loggedSets.map((set, i) => (
+                            <div key={i} className="logged-set-row">
+                              <span className="set-num">S{i + 1}</span>
+                              {ex.type === 'hold' ? (
+                                <span className="set-data">
+                                  {set.h1}s • {set.h2}s • {set.h3}s
+                                </span>
+                              ) : (
+                                <span className="set-data">
+                                  {set.l1 || '-'}×{set.r1 || '-'} • {set.l2 || '-'}×{set.r2 || '-'} • {set.l3 || '-'}×{set.r3 || '-'}
+                                </span>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      )}
 
-      {/* Timer Modal Overlay */}
-      {timerState.isOpen && (
-        <div className="timer-overlay">
-          <div className="timer-modal">
-            
-            {/* Close Button */}
-            <button 
-              className="timer-close-btn"
-              onClick={handleTimerClose}
-              aria-label="Close timer"
-            >
-              <X size={16} />
-            </button>
+                      {/* 3-Stage Input Form */}
+                      <div className="stack-inputs">
+                        {ex.type === 'hold' ? (
+                          <>
+                            <div className="stage-row">
+                              <span className="stage-label">1</span>
+                              <input type="number" placeholder="Secs" value={draft.h1 || ''} onChange={e => handleDraftChange(ex.name, 'h1', e.target.value)} />
+                            </div>
+                            <div className="stage-row">
+                              <span className="stage-label">2</span>
+                              <input type="number" placeholder="Secs" value={draft.h2 || ''} onChange={e => handleDraftChange(ex.name, 'h2', e.target.value)} />
+                            </div>
+                            <div className="stage-row">
+                              <span className="stage-label">3</span>
+                              <input type="number" placeholder="Secs" value={draft.h3 || ''} onChange={e => handleDraftChange(ex.name, 'h3', e.target.value)} />
+                            </div>
+                          </>
+                        ) : (
+                          <>
+                            <div className="stage-row">
+                              <span className="stage-label">1</span>
+                              <input type="text" placeholder="kg/lbs" value={draft.l1 || ''} onChange={e => handleDraftChange(ex.name, 'l1', e.target.value)} />
+                              <input type="number" placeholder="Reps" value={draft.r1 || ''} onChange={e => handleDraftChange(ex.name, 'r1', e.target.value)} />
+                            </div>
+                            <div className="stage-row">
+                              <span className="stage-label">2</span>
+                              <input type="text" placeholder="kg/lbs" value={draft.l2 || ''} onChange={e => handleDraftChange(ex.name, 'l2', e.target.value)} />
+                              <input type="number" placeholder="Reps" value={draft.r2 || ''} onChange={e => handleDraftChange(ex.name, 'r2', e.target.value)} />
+                            </div>
+                            <div className="stage-row">
+                              <span className="stage-label">3</span>
+                              <input type="text" placeholder="BW" value={draft.l3 !== undefined ? draft.l3 : 'BW'} onChange={e => handleDraftChange(ex.name, 'l3', e.target.value)} />
+                              <input type="number" placeholder="Reps" value={draft.r3 || ''} onChange={e => handleDraftChange(ex.name, 'r3', e.target.value)} />
+                            </div>
+                          </>
+                        )}
+                      </div>
 
-            <span className="timer-eyebrow">TIMER</span>
-            <div className="timer-ex-name">{timerState.exerciseName}</div>
-
-            {/* Circular Countdown */}
-            <div className="countdown-container">
-              <svg className="countdown-svg" viewBox="0 0 200 200">
-                {/* Background circle track */}
-                <circle 
-                  className="svg-circle-bg"
-                  cx="100" 
-                  cy="100" 
-                  r="88" 
-                  strokeWidth="10"
-                />
-                
-                {/* Active progress circle */}
-                <circle 
-                  className="svg-circle-progress"
-                  cx="100" 
-                  cy="100" 
-                  r="88" 
-                  strokeWidth="10"
-                  stroke={timerState.remaining === 0 ? '#4A9B7F' : monthAccent}
-                  strokeDasharray={2 * Math.PI * 88}
-                  strokeDashoffset={
-                    timerState.duration > 0
-                      ? (2 * Math.PI * 88) * (1 - timerState.remaining / timerState.duration)
-                      : 0
-                  }
-                  style={{ transition: 'stroke-dashoffset 1s linear, stroke 0.3s ease' }}
-                />
-              </svg>
-              
-              <div className="countdown-text-box">
-                <span 
-                  className="countdown-number"
-                  style={{ color: timerState.remaining === 0 ? '#4A9B7F' : '#FFFFFF' }}
-                >
-                  {timerState.remaining}
-                </span>
-                <span className="countdown-label">
-                  {timerState.remaining === 0 ? 'DONE' : 'SECONDS'}
-                </span>
-              </div>
-            </div>
-
-            {/* Controls Row */}
-            <div className="timer-controls">
-              
-              {/* Reset Button */}
-              <button 
-                className="control-btn-reset"
-                onClick={handleTimerReset}
-                title="Reset timer"
-              >
-                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
-                  <path d="M3 3v5h5" />
-                </svg>
-              </button>
-
-              {/* Play / Pause Button */}
-              <button 
-                className="control-btn-play"
-                style={{ 
-                  backgroundColor: timerState.remaining === 0 ? '#4A9B7F' : monthAccent,
-                  boxShadow: `0 8px 24px ${timerState.remaining === 0 ? '#4A9B7F' : monthAccent}55`
-                }}
-                onClick={handleTimerPlayPause}
-                title={timerState.isRunning ? "Pause" : "Play"}
-              >
-                {timerState.isRunning ? (
-                  <svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor">
-                    <path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z" />
-                  </svg>
-                ) : (
-                  <svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor">
-                    <path d="M8 5v14l11-7z" />
-                  </svg>
-                )}
-              </button>
-
-              {/* Empty Spacer for Layout Balance */}
-              <div className="timer-spacer" />
-            </div>
-
-            {/* Completion message */}
-            {timerState.remaining === 0 && (
-              <div className="completion-message">
-                Set complete — nice work 💪
+                      <button className="add-set-btn" onClick={() => handleAddSet(ex)}>
+                        + Add Set
+                      </button>
+                    </div>
+                  );
+                })}
               </div>
             )}
+          </div>
+        )}
 
+        {view === 'history' && (
+          <div className="history-view">
+            <h2 className="history-title">Workout History</h2>
+            {Object.keys(history).length === 0 ? (
+              <p className="no-history">No workouts logged yet.</p>
+            ) : (
+              <div className="history-list">
+                {Object.keys(history)
+                  .sort((a, b) => new Date(b) - new Date(a))
+                  .map(date => {
+                    const dayLogs = history[date];
+                    return (
+                      <div key={date} className="history-date-card">
+                        <div className="hist-date-header">
+                          <Calendar size={14} />
+                          <span>{date}</span>
+                        </div>
+                        {Object.entries(dayLogs).map(([exName, sets]) => (
+                          <div key={exName} className="hist-ex-row">
+                            <span className="hist-ex-name">{exName}</span>
+                            <div className="hist-ex-sets">
+                              {sets.map((s, i) => (
+                                <div key={i} className="hist-set-line">
+                                  {s.h1 !== undefined 
+                                    ? `S${i+1}: ${s.h1 || 0}s, ${s.h2 || 0}s, ${s.h3 || 0}s`
+                                    : `S${i+1}: ${s.l1 || '-'}x${s.r1 || '-'}, ${s.l2 || '-'}x${s.r2 || '-'}, ${s.l3 || '-'}x${s.r3 || '-'}`
+                                  }
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    );
+                  })}
+              </div>
+            )}
+          </div>
+        )}
+      </main>
+
+      {/* Floating Rest Timer */}
+      {(timerState.isActive || timerState.remaining === 0) && (
+        <div className={`floating-timer ${timerState.remaining === 0 ? 'done' : ''}`}>
+          <div className="timer-info">
+            <Clock size={16} />
+            <span className="timer-text">
+              {timerState.remaining === 0 ? 'Rest Complete' : `Rest: ${formatTime(timerState.remaining)}`}
+            </span>
+          </div>
+          <div className="timer-controls">
+            {timerState.remaining === 0 ? (
+              <button className="timer-btn close" onClick={() => setTimerState(prev => ({ ...prev, isActive: false, remaining: -1 }))}>
+                <X size={16} />
+              </button>
+            ) : (
+              <>
+                <button className="timer-btn" onClick={() => setTimerState(prev => ({ ...prev, duration: prev.duration + 30, remaining: prev.remaining + 30 }))}>
+                  +30s
+                </button>
+                <button className="timer-btn" onClick={() => setTimerState(prev => ({ ...prev, isActive: false, remaining: 0 }))}>
+                  Skip
+                </button>
+              </>
+            )}
           </div>
         </div>
       )}
-
     </div>
   );
 }
