@@ -40,7 +40,7 @@ body {
 /* App Container */
 .app-container {
   width: 100%;
-  max-width: 480px;
+  max-width: 390px;
   min-height: 100vh;
   background-color: var(--bg-app);
   border-left: 1px solid rgba(255, 255, 255, 0.05);
@@ -247,8 +247,8 @@ input::placeholder { color: var(--text-muted); font-size: 12px; }
   bottom: 20px;
   left: 50%;
   transform: translateX(-50%);
-  width: calc(100% - 40px);
-  max-width: 440px;
+  width: calc(100% - 24px);
+  max-width: 390px;
   background: var(--accent);
   color: #000;
   border-radius: 12px;
